@@ -3,9 +3,9 @@
 <package format="3">
   <name>waypoint_navigator</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="warlord@todo.todo">warlord</maintainer>
-<license>MIT</license>
+  <description>Sequential Nav2 waypoint navigation for TurtleBot3</description>
+  <maintainer email="rudrab172@gmail.com">Rudra Bhosale</maintainer>
+  <license>Proprietary</license>
 
   <depend>rclpy</depend>
   <depend>geometry_msgs</depend>

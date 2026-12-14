@@ -17,7 +17,7 @@ setup(
     maintainer='Rudra Bhosale',
     maintainer_email='warlord@todo.todo',
     description='Sequential Nav2 waypoint navigation for TurtleBot3',
-    license='MIT',
+    license='Proprietary',
     extras_require={
         'test': [
             'pytest',

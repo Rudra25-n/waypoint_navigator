@@ -105,4 +105,4 @@ Rudra Bhosale
 
 ## License
 
-MIT
+© 2026 Rudra Bhosale. All rights reserved. Shared for portfolio viewing only. No permission is granted to use, copy, modify, or distribute this code.

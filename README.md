@@ -39,25 +39,23 @@ cd ~/ros2_ws && colcon build && source install/setup.bash
 
 ## Run
 
-Terminal 1, start Gazebo, Nav2 and RViz:
+One command starts Gazebo, Nav2 and RViz, sets the robot's starting pose, and runs the mission:
 
 ```bash
-ros2 launch nav2_bringup tb3_simulation_launch.py headless:=False
+ros2 launch waypoint_navigator mission.launch.py
 ```
 
-Terminal 2, give Nav2 the robot's starting position as soon as RViz opens:
+The launch file sets the initial pose after 15 seconds and starts the navigator after 25 seconds, once Nav2 is active. RViz opens with a custom layout (`config/mission.rviz`) that shows only the map, robot and laser scan.
+
+Optional arguments:
 
 ```bash
-ros2 topic pub --once /initialpose geometry_msgs/msg/PoseWithCovarianceStamped "{header: {frame_id: map}, pose: {pose: {position: {x: -2.0, y: -0.5}, orientation: {w: 1.0}}}}"
+# run without the Gazebo GUI
+ros2 launch waypoint_navigator mission.launch.py headless:=True
+
+# use a different waypoint file
+ros2 launch waypoint_navigator mission.launch.py waypoints:=/path/to/your_waypoints.yaml
 ```
-
-When RViz shows "Navigation: active", run the node:
-
-```bash
-ros2 run waypoint_navigator waypoint_navigator --ros-args --params-file ~/ros2_ws/src/waypoint_navigator/config/waypoints.yaml
-```
-
-On WSL2, if RViz crashes on startup, run `export QT_QPA_PLATFORM=xcb` first.
 
 ## Configuration
 
@@ -98,6 +96,16 @@ Navigating to waypoint3: (-0.5,-0.5)
 Waypoint 3 reached in 10.7s
 Mission complete: 3/4 waypoints reached
 ```
+
+## Roadmap
+
+Next, this project grows into a search-and-rescue robot for terrain that's hard for people to reach:
+
+- [x] One-command launch file
+- [ ] Search grid generator: area bounds + spacing → automatic sweep waypoints
+- [ ] `/start_mission` service to start missions at runtime without relaunching
+- [ ] Detection events that pause the robot and log coordinates
+- [ ] Voice, sound and person detection, then deployment on a Raspberry Pi robot
 
 ## Author
 

@@ -5,17 +5,25 @@ from nav2_msgs.action import NavigateToPose
 from rclpy.action import ActionClient
 
 from waypoint_navigator.grid import generate_sweep
+from waypoint_navigator_interfaces.srv import StartMission
 
 
 class WaypointNavigator(Node):
     def __init__(self):
         super().__init__('waypoint_navigator')
         self._client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
+        self._srv = self.create_service(StartMission, 'start_mission', self.start_mission_callback)
 
-        self.declare_parameter('mode', 'list')                 # 'list' or 'grid'
-        self.declare_parameter('waypoints', [0.0, 0.0])        # used in list mode
-        self.declare_parameter('area', [-1.0, 1.0, -1.0, 1.0]) # x_min, x_max, y_min, y_max
-        self.declare_parameter('spacing', 0.5)                 # used in grid mode
+        self.declare_parameter('mode', 'list')                 # 'list', 'grid' or 'idle'
+        self.declare_parameter('waypoints', [0.0, 0.0])
+        self.declare_parameter('area', [-1.0, 1.0, -1.0, 1.0])
+        self.declare_parameter('spacing', 0.5)
+
+        self.waypoints = []
+        self.current = 0
+        self.succeeded = 0
+        self.busy = False
+        self.target = ''
 
         mode = self.get_parameter('mode').value
         if mode == 'grid':
@@ -25,18 +33,55 @@ class WaypointNavigator(Node):
             self.get_logger().info(
                 f'Grid mode: area x[{x_min}, {x_max}] y[{y_min}, {y_max}], '
                 f'spacing {spacing} -> {len(self.waypoints)} waypoints')
-        else:
+        elif mode == 'list':
             flat = self.get_parameter('waypoints').value
             self.waypoints = [(flat[i], flat[i + 1]) for i in range(0, len(flat) - 1, 2)]
             self.get_logger().info(f'List mode: loaded {len(self.waypoints)} waypoints')
+        else:
+            self.get_logger().info('Idle mode: waiting for a mission on /start_mission')
 
+    def start(self):
+        if not self.waypoints:
+            return
         self.current = 0
         self.succeeded = 0
+        self.busy = True
+        self.send_next_waypoint()
+
+    def start_mission_callback(self, request, response):
+        if self.busy:
+            response.accepted = False
+            response.message = 'Mission already in progress'
+            response.num_waypoints = 0
+            return response
+        try:
+            points = generate_sweep(request.x_min, request.x_max,
+                                    request.y_min, request.y_max, request.spacing)
+        except ValueError as e:
+            response.accepted = False
+            response.message = str(e)
+            response.num_waypoints = 0
+            return response
+
+        self.target = request.target_name or 'unknown'
+        self.waypoints = points
+        self.get_logger().info(
+            f'Mission received: searching for "{self.target}" in '
+            f'x[{request.x_min}, {request.x_max}] y[{request.y_min}, {request.y_max}], '
+            f'spacing {request.spacing} -> {len(points)} waypoints')
+        self.start()
+
+        response.accepted = True
+        response.message = f'Search for "{self.target}" started'
+        response.num_waypoints = len(points)
+        return response
 
     def send_next_waypoint(self):
         if self.current >= len(self.waypoints):
+            label = f' for "{self.target}"' if self.target else ''
             self.get_logger().info(
-                f'Mission complete: {self.succeeded}/{len(self.waypoints)} waypoints reached')
+                f'Mission complete{label}: {self.succeeded}/{len(self.waypoints)} waypoints reached')
+            self.busy = False
             return
 
         x, y = self.waypoints[self.current]
@@ -81,9 +126,15 @@ def main(args=None):
     navigator = WaypointNavigator()
     while rclpy.ok() and navigator.get_clock().now().nanoseconds == 0:
         rclpy.spin_once(navigator, timeout_sec=0.1)
-    navigator.send_next_waypoint()
-    rclpy.spin(navigator)
-    rclpy.shutdown()
+    navigator.start()
+    try:
+        rclpy.spin(navigator)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        navigator.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

@@ -1,0 +1,4 @@
+waypoint_navigator:
+  ros__parameters:
+    use_sim_time: true
+    mode: idle

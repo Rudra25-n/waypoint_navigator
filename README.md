@@ -105,8 +105,8 @@ Mission complete: 3/4 waypoints reached
 Next, this project grows into a search-and-rescue robot for terrain that's hard for people to reach:
 
 - [x] One-command launch file
-- [ ] Search grid generator: area bounds + spacing → automatic sweep waypoints
-- [ ] `/start_mission` service to start missions at runtime without relaunching
+- [x] Search grid generator: area bounds + spacing → automatic sweep waypoints
+- [x] `/start_mission` service to start missions at runtime without relaunching
 - [ ] Detection events that pause the robot and log coordinates
 - [ ] Voice, sound and person detection, then deployment on a Raspberry Pi robot
 

@@ -1,0 +1,49 @@
+import os
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription,
+                            SetEnvironmentVariable, TimerAction, ExecuteProcess)
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    pkg = get_package_share_directory('waypoint_navigator')
+    nav2 = get_package_share_directory('nav2_bringup')
+
+    headless = LaunchConfiguration('headless')
+    waypoints = LaunchConfiguration('waypoints')
+
+    sim = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(nav2, 'launch', 'tb3_simulation_launch.py')),
+        launch_arguments={
+            'headless': headless,
+            'rviz_config_file': os.path.join(pkg, 'config', 'mission.rviz'),
+        }.items(),
+    )
+
+    initial_pose = ExecuteProcess(
+        cmd=['ros2', 'topic', 'pub', '--once', '/initialpose',
+             'geometry_msgs/msg/PoseWithCovarianceStamped',
+             '{header: {frame_id: map}, pose: {pose: {position: {x: -2.0, y: -0.5}, '
+             'orientation: {w: 1.0}}}}'],
+        output='screen',
+    )
+
+    navigator = Node(
+        package='waypoint_navigator',
+        executable='waypoint_navigator',
+        parameters=[waypoints],
+        output='screen',
+    )
+
+    return LaunchDescription([
+        DeclareLaunchArgument('headless', default_value='False'),
+        DeclareLaunchArgument('waypoints',
+                              default_value=os.path.join(pkg, 'config', 'waypoints.yaml')),
+        SetEnvironmentVariable('QT_QPA_PLATFORM', 'xcb'),
+        sim,
+        TimerAction(period=15.0, actions=[initial_pose]),
+        TimerAction(period=25.0, actions=[navigator]),
+    ])

@@ -31,9 +31,12 @@ sudo apt install ros-lyrical-navigation2 ros-lyrical-nav2-bringup
 
 ## Build
 
+This project uses two packages: the navigator and its service definitions ([waypoint_navigator_interfaces](https://github.com/Rudra25-n/waypoint_navigator_interfaces)). Clone both into the same workspace:
+
 ```bash
 mkdir -p ~/ros2_ws/src && cd ~/ros2_ws/src
 git clone https://github.com/Rudra25-n/waypoint_navigator.git
+git clone https://github.com/Rudra25-n/waypoint_navigator_interfaces.git
 cd ~/ros2_ws && colcon build && source install/setup.bash
 ```
 

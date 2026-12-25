@@ -1,0 +1,6 @@
+waypoint_navigator:
+  ros__parameters:
+    use_sim_time: true
+    mode: grid
+    area: [-1.65, 1.65, -0.55, 0.55]   # x_min, x_max, y_min, y_max (metres)
+    spacing: 1.1

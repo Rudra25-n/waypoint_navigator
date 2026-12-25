@@ -19,7 +19,7 @@
   <test_depend>ament_xmllint</test_depend>
   <test_depend>python3-pytest</test_depend>
 
-  <exec_depend>waypoint_navigator_interfaces</exec_depend>
+  <depend>waypoint_navigator_interfaces</depend>
 
   <export>
     <build_type>ament_python</build_type>

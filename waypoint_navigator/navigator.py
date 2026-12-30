@@ -2,11 +2,14 @@
 
 Copyright (c) 2026 Rudra Bhosale. All rights reserved.
 """
+import json
+
 from action_msgs.msg import GoalStatus
 from nav2_msgs.action import NavigateToPose
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.node import Node
+from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
 from waypoint_navigator.grid import generate_sweep
@@ -20,6 +23,7 @@ class WaypointNavigator(Node):
         self._srv = self.create_service(StartMission, 'start_mission', self.start_mission_callback)
         self._pause_srv = self.create_service(Trigger, 'pause', self.pause_callback)
         self._resume_srv = self.create_service(Trigger, 'resume', self.resume_callback)
+        self._status_pub = self.create_publisher(String, 'mission_status', 10)
 
         self.declare_parameter('mode', 'list')                 # 'list', 'grid' or 'idle'
         self.declare_parameter('waypoints', [0.0, 0.0])
@@ -57,7 +61,18 @@ class WaypointNavigator(Node):
         self.succeeded = 0
         self.busy = True
         self.paused = False
+        self.publish_status('started')
         self.send_next_waypoint()
+
+    def publish_status(self, event):
+        msg = String()
+        msg.data = json.dumps({
+            'event': event,
+            'target': self.target or '',
+            'total': len(self.waypoints),
+            'reached': self.succeeded,
+        })
+        self._status_pub.publish(msg)
 
     def start_mission_callback(self, request, response):
         if self.busy:
@@ -126,6 +141,7 @@ class WaypointNavigator(Node):
             self.get_logger().info(
                 f'Mission complete{label}: {self.succeeded}/{len(self.waypoints)} waypoints reached')
             self.busy = False
+            self.publish_status('complete')
             return
 
         x, y = self.waypoints[self.current]

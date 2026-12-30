@@ -1,8 +1,13 @@
-import rclpy
-from rclpy.node import Node
+"""Waypoint navigator: drives a robot through waypoints with Nav2.
+
+Copyright (c) 2026 Rudra Bhosale. All rights reserved.
+"""
 from action_msgs.msg import GoalStatus
 from nav2_msgs.action import NavigateToPose
+import rclpy
 from rclpy.action import ActionClient
+from rclpy.node import Node
+from std_srvs.srv import Trigger
 
 from waypoint_navigator.grid import generate_sweep
 from waypoint_navigator_interfaces.srv import StartMission
@@ -13,6 +18,8 @@ class WaypointNavigator(Node):
         super().__init__('waypoint_navigator')
         self._client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
         self._srv = self.create_service(StartMission, 'start_mission', self.start_mission_callback)
+        self._pause_srv = self.create_service(Trigger, 'pause', self.pause_callback)
+        self._resume_srv = self.create_service(Trigger, 'resume', self.resume_callback)
 
         self.declare_parameter('mode', 'list')                 # 'list', 'grid' or 'idle'
         self.declare_parameter('waypoints', [0.0, 0.0])
@@ -23,7 +30,10 @@ class WaypointNavigator(Node):
         self.current = 0
         self.succeeded = 0
         self.busy = False
+        self.paused = False
         self.target = ''
+        self._goal_handle = None
+        self._seq = 0  # bumps on every new goal or pause; stale callbacks are ignored
 
         mode = self.get_parameter('mode').value
         if mode == 'grid':
@@ -46,6 +56,7 @@ class WaypointNavigator(Node):
         self.current = 0
         self.succeeded = 0
         self.busy = True
+        self.paused = False
         self.send_next_waypoint()
 
     def start_mission_callback(self, request, response):
@@ -76,6 +87,39 @@ class WaypointNavigator(Node):
         response.num_waypoints = len(points)
         return response
 
+    def pause_callback(self, request, response):
+        if not self.busy:
+            response.success = False
+            response.message = 'No mission running'
+            return response
+        if self.paused:
+            response.success = False
+            response.message = 'Already paused'
+            return response
+        self.paused = True
+        self._seq += 1  # ignore any late results from the cancelled goal
+        if self._goal_handle is not None:
+            self._goal_handle.cancel_goal_async()
+            self._goal_handle = None
+        self.get_logger().info(
+            f'Paused before waypoint {self.current + 1}/{len(self.waypoints)}')
+        response.success = True
+        response.message = f'Paused at waypoint {self.current + 1}'
+        return response
+
+    def resume_callback(self, request, response):
+        if not self.paused:
+            response.success = False
+            response.message = 'Not paused'
+            return response
+        self.paused = False
+        self.get_logger().info(
+            f'Resuming: waypoint {self.current + 1}/{len(self.waypoints)}')
+        self.send_next_waypoint()
+        response.success = True
+        response.message = f'Resumed at waypoint {self.current + 1}'
+        return response
+
     def send_next_waypoint(self):
         if self.current >= len(self.waypoints):
             label = f' for "{self.target}"' if self.target else ''
@@ -95,20 +139,31 @@ class WaypointNavigator(Node):
         self.get_logger().info(
             f'Navigating to waypoint {self.current + 1}/{len(self.waypoints)}: ({x}, {y})')
         self._client.wait_for_server()
+        self._seq += 1
+        seq = self._seq
         future = self._client.send_goal_async(goal)
-        future.add_done_callback(self.goal_response_callback)
+        future.add_done_callback(lambda f, s=seq: self.goal_response_callback(f, s))
 
-    def goal_response_callback(self, future):
+    def goal_response_callback(self, future, seq):
         goal_handle = future.result()
+        if seq != self._seq:
+            # Paused (or superseded) before Nav2 answered: cancel the orphan goal.
+            if goal_handle.accepted:
+                goal_handle.cancel_goal_async()
+            return
         if not goal_handle.accepted:
             self.get_logger().warning(f'Waypoint {self.current + 1} REJECTED, skipping')
             self.current += 1
             self.send_next_waypoint()
             return
+        self._goal_handle = goal_handle
         result_future = goal_handle.get_result_async()
-        result_future.add_done_callback(self.result_callback)
+        result_future.add_done_callback(lambda f, s=seq: self.result_callback(f, s))
 
-    def result_callback(self, future):
+    def result_callback(self, future, seq):
+        if seq != self._seq:
+            return  # result from a goal we cancelled on pause
+        self._goal_handle = None
         status = future.result().status
         elapsed = (self.get_clock().now() - self.start_time).nanoseconds / 1e9
         if status == GoalStatus.STATUS_SUCCEEDED:

@@ -9,6 +9,7 @@ from nav2_msgs.action import NavigateToPose
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
@@ -23,7 +24,9 @@ class WaypointNavigator(Node):
         self._srv = self.create_service(StartMission, 'start_mission', self.start_mission_callback)
         self._pause_srv = self.create_service(Trigger, 'pause', self.pause_callback)
         self._resume_srv = self.create_service(Trigger, 'resume', self.resume_callback)
-        self._status_pub = self.create_publisher(String, 'mission_status', 10)
+        self._status_pub = self.create_publisher(
+            String, 'mission_status',
+            QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL))
 
         self.declare_parameter('mode', 'list')                 # 'list', 'grid' or 'idle'
         self.declare_parameter('waypoints', [0.0, 0.0])

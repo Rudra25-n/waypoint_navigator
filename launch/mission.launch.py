@@ -14,12 +14,13 @@ def generate_launch_description():
 
     headless = LaunchConfiguration('headless')
     waypoints = LaunchConfiguration('waypoints')
+    rviz_config = LaunchConfiguration('rviz_config')
 
     sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(nav2, 'launch', 'tb3_simulation_launch.py')),
         launch_arguments={
             'headless': headless,
-            'rviz_config_file': os.path.join(pkg, 'config', 'mission.rviz'),
+            'rviz_config_file': rviz_config,
         }.items(),
     )
 
@@ -42,6 +43,8 @@ def generate_launch_description():
         DeclareLaunchArgument('headless', default_value='False'),
         DeclareLaunchArgument('waypoints',
                               default_value=os.path.join(pkg, 'config', 'waypoints.yaml')),
+        DeclareLaunchArgument('rviz_config',
+                              default_value=os.path.join(pkg, 'config', 'mission.rviz')),
         SetEnvironmentVariable('QT_QPA_PLATFORM', 'xcb'),
         sim,
         TimerAction(period=15.0, actions=[initial_pose]),

@@ -15,6 +15,9 @@ A ROS 2 mission node that drives a simulated TurtleBot3 using the Nav2 navigatio
 - Sends goals one at a time to Nav2's `NavigateToPose` action server
 - Checks the result of every goal, so an aborted or rejected goal is logged as a failure and skipped rather than reported as reached
 - Rejects a new mission while one is already running
+- Pause and resume a mission mid-sweep without skipping the current waypoint
+- **Kill switch** that aborts the mission and locks the robot until it is deliberately reset
+- Publishes mission start/complete/killed events on a latched `/mission_status` topic
 - Times each leg in simulation time and prints a final success count
 
 ## How it works
@@ -84,6 +87,32 @@ ros2 service call /start_mission waypoint_navigator_interfaces/srv/StartMission 
 ```
 
 The service replies with whether the mission was accepted and how many waypoints were generated. A second request while a mission is running is rejected.
+
+### Runtime control
+
+Pause and resume (the robot returns to the waypoint it was heading for):
+
+```bash
+ros2 service call /pause std_srvs/srv/Trigger
+ros2 service call /resume std_srvs/srv/Trigger
+```
+
+Kill switch: cancels the current goal, aborts the mission and locks the robot. While engaged, `/resume`, `/pause` and `/start_mission` are all refused. Resetting unlocks the robot but leaves it idle, so it never moves again until a new mission is sent.
+
+```bash
+ros2 service call /kill_switch std_srvs/srv/Trigger
+ros2 service call /kill_switch_reset std_srvs/srv/Trigger
+```
+
+| Name | Type | Purpose |
+|------|------|---------|
+| `/start_mission` | service | Start a sweep over an area at runtime |
+| `/pause`, `/resume` | service (`std_srvs/Trigger`) | Pause and continue the current mission |
+| `/kill_switch`, `/kill_switch_reset` | service (`std_srvs/Trigger`) | Emergency stop and lock, then unlock |
+| `/mission_status` | topic, latched (`std_msgs/String`, JSON) | `started`, `complete` and `killed` events |
+| `/kill_switch_state` | topic, latched (`std_msgs/Bool`) | Whether the kill switch is engaged |
+
+Status topics are latched (`TRANSIENT_LOCAL`), so a node that starts late still receives the current state.
 
 ## Configuration
 
@@ -156,8 +185,13 @@ Next, this project grows into a search-and-rescue robot for terrain that's hard 
 - [x] One-command launch file
 - [x] Search grid generator: area bounds + spacing → automatic sweep waypoints
 - [x] `/start_mission` service to start missions at runtime without relaunching
-- [ ] Detection events that pause the robot and log coordinates
+- [x] Pause/resume and kill switch safety controls
+- [x] Detection events that pause the robot and log coordinates (private extension, see below)
 - [ ] Voice, sound and person detection, then deployment on a Raspberry Pi robot
+
+## Search-and-rescue extension
+
+This navigator is the base of a private search-and-rescue system built on top of it: victim detection, automatic stop-and-inspect behaviour, map markers, watermarked mission reports and a one-command launch for the full system. That code is not public. A demo and walkthrough are available on request.
 
 ## Author
 
@@ -165,4 +199,4 @@ Rudra Bhosale
 
 ## License
 
-© 2026 Rudra Bhosale. All rights reserved. Shared for portfolio viewing only. No permission is granted to use, copy, modify, or distribute this code.
+© 2026 Rudra Bhosale. All rights reserved. Shared for portfolio viewing only. No permission is granted to use, copy, modify, or distribute this code, or to use it to train, fine-tune or evaluate machine learning or AI models.

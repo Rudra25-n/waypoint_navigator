@@ -10,7 +10,7 @@ import rclpy
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 from std_srvs.srv import Trigger
 
 from waypoint_navigator.grid import generate_sweep
@@ -27,6 +27,12 @@ class WaypointNavigator(Node):
         self._status_pub = self.create_publisher(
             String, 'mission_status',
             QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self._kill_srv = self.create_service(Trigger, 'kill_switch', self.kill_callback)
+        self._kill_reset_srv = self.create_service(
+            Trigger, 'kill_switch_reset', self.kill_reset_callback)
+        self._kill_pub = self.create_publisher(
+            Bool, 'kill_switch_state',
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
 
         self.declare_parameter('mode', 'list')                 # 'list', 'grid' or 'idle'
         self.declare_parameter('waypoints', [0.0, 0.0])
@@ -38,6 +44,7 @@ class WaypointNavigator(Node):
         self.succeeded = 0
         self.busy = False
         self.paused = False
+        self.killed = False
         self.target = ''
         self._goal_handle = None
         self._seq = 0  # bumps on every new goal or pause; stale callbacks are ignored
@@ -56,9 +63,10 @@ class WaypointNavigator(Node):
             self.get_logger().info(f'List mode: loaded {len(self.waypoints)} waypoints')
         else:
             self.get_logger().info('Idle mode: waiting for a mission on /start_mission')
+        self.publish_kill_state()
 
     def start(self):
-        if not self.waypoints:
+        if self.killed or not self.waypoints:
             return
         self.current = 0
         self.succeeded = 0
@@ -78,6 +86,11 @@ class WaypointNavigator(Node):
         self._status_pub.publish(msg)
 
     def start_mission_callback(self, request, response):
+        if self.killed:
+            response.accepted = False
+            response.message = 'Kill switch engaged; reset it first'
+            response.num_waypoints = 0
+            return response
         if self.busy:
             response.accepted = False
             response.message = 'Mission already in progress'
@@ -106,6 +119,10 @@ class WaypointNavigator(Node):
         return response
 
     def pause_callback(self, request, response):
+        if self.killed:
+            response.success = False
+            response.message = 'Kill switch engaged'
+            return response
         if not self.busy:
             response.success = False
             response.message = 'No mission running'
@@ -126,6 +143,10 @@ class WaypointNavigator(Node):
         return response
 
     def resume_callback(self, request, response):
+        if self.killed:
+            response.success = False
+            response.message = 'Kill switch engaged; reset it and start a new mission'
+            return response
         if not self.paused:
             response.success = False
             response.message = 'Not paused'
@@ -137,6 +158,49 @@ class WaypointNavigator(Node):
         response.success = True
         response.message = f'Resumed at waypoint {self.current + 1}'
         return response
+
+    def kill_callback(self, request, response):
+        if self.killed:
+            response.success = True
+            response.message = 'Kill switch already engaged'
+            return response
+        self.killed = True
+        self._seq += 1  # drop any in-flight goal callbacks
+        if self._goal_handle is not None:
+            self._goal_handle.cancel_goal_async()
+            self._goal_handle = None
+        was_busy = self.busy
+        self.busy = False
+        self.paused = False
+        if was_busy:
+            self.get_logger().error(
+                f'KILL SWITCH ENGAGED: mission aborted at waypoint '
+                f'{self.current + 1}/{len(self.waypoints)}')
+            self.publish_status('killed')
+        else:
+            self.get_logger().error('KILL SWITCH ENGAGED (robot was idle)')
+        self.publish_kill_state()
+        response.success = True
+        response.message = 'Kill switch engaged: robot stopped and locked'
+        return response
+
+    def kill_reset_callback(self, request, response):
+        if not self.killed:
+            response.success = False
+            response.message = 'Kill switch is not engaged'
+            return response
+        self.killed = False
+        self.publish_kill_state()
+        self.get_logger().warning(
+            'Kill switch reset: robot unlocked. Send a new mission to move.')
+        response.success = True
+        response.message = 'Kill switch reset; robot idle'
+        return response
+
+    def publish_kill_state(self):
+        msg = Bool()
+        msg.data = self.killed
+        self._kill_pub.publish(msg)
 
     def send_next_waypoint(self):
         if self.current >= len(self.waypoints):

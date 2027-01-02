@@ -15,12 +15,14 @@ def generate_launch_description():
     headless = LaunchConfiguration('headless')
     waypoints = LaunchConfiguration('waypoints')
     rviz_config = LaunchConfiguration('rviz_config')
+    robot_sdf = LaunchConfiguration('robot_sdf')
 
     sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(nav2, 'launch', 'tb3_simulation_launch.py')),
         launch_arguments={
             'headless': headless,
             'rviz_config_file': rviz_config,
+            'robot_sdf': robot_sdf,
         }.items(),
     )
 
@@ -43,6 +45,10 @@ def generate_launch_description():
         DeclareLaunchArgument('headless', default_value='False'),
         DeclareLaunchArgument('waypoints',
                               default_value=os.path.join(pkg, 'config', 'waypoints.yaml')),
+        DeclareLaunchArgument(
+            'robot_sdf',
+            default_value=os.path.join(get_package_share_directory('nav2_minimal_tb3_sim'),
+                                       'urdf', 'gz_waffle.sdf.xacro')),
         DeclareLaunchArgument('rviz_config',
                               default_value=os.path.join(pkg, 'config', 'mission.rviz')),
         SetEnvironmentVariable('QT_QPA_PLATFORM', 'xcb'),

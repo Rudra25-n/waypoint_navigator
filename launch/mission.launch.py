@@ -29,7 +29,7 @@ def generate_launch_description():
     )
 
     initial_pose = ExecuteProcess(
-        cmd=['ros2', 'topic', 'pub', '--once', '/initialpose',
+        cmd=['ros2', 'topic', 'pub', '--times', '3', '/initialpose',
              'geometry_msgs/msg/PoseWithCovarianceStamped',
              '{header: {frame_id: map}, pose: {pose: {position: {x: -2.0, y: -0.5}, '
              'orientation: {w: 1.0}}}}'],

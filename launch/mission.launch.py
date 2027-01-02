@@ -16,6 +16,7 @@ def generate_launch_description():
     waypoints = LaunchConfiguration('waypoints')
     rviz_config = LaunchConfiguration('rviz_config')
     robot_sdf = LaunchConfiguration('robot_sdf')
+    world = LaunchConfiguration('world')
 
     sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(nav2, 'launch', 'tb3_simulation_launch.py')),
@@ -23,6 +24,7 @@ def generate_launch_description():
             'headless': headless,
             'rviz_config_file': rviz_config,
             'robot_sdf': robot_sdf,
+            'world': world,
         }.items(),
     )
 
@@ -45,6 +47,10 @@ def generate_launch_description():
         DeclareLaunchArgument('headless', default_value='False'),
         DeclareLaunchArgument('waypoints',
                               default_value=os.path.join(pkg, 'config', 'waypoints.yaml')),
+        DeclareLaunchArgument(
+            'world',
+            default_value=os.path.join(get_package_share_directory('nav2_minimal_tb3_sim'),
+                                       'worlds', 'tb3_sandbox.sdf.xacro')),
         DeclareLaunchArgument(
             'robot_sdf',
             default_value=os.path.join(get_package_share_directory('nav2_minimal_tb3_sim'),
